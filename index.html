@@ -19,7 +19,11 @@ button{font:inherit;font-size:13px;border-radius:8px;
   border:1px solid var(--line);background:var(--ink3);color:var(--fg);
   cursor:pointer;padding:7px 13px}
 button:hover{border-color:var(--fg3)}
-.bar{display:flex;gap:9px;margin-bottom:18px;flex-wrap:wrap}
+.bar{display:flex;gap:9px;margin-bottom:12px;flex-wrap:wrap;align-items:center}
+.tick{font-size:12px;color:var(--fg3)}
+.stat{font-size:13px;color:var(--fg2);background:var(--ink3);
+  border:1px solid var(--line);border-radius:8px;padding:8px 12px;
+  margin-bottom:18px}
 .batch{margin-bottom:26px}
 .bhead{display:flex;gap:10px;align-items:center;margin-bottom:9px}
 .bhead b{font-size:15px;font-weight:600}
@@ -70,7 +74,15 @@ function stamp(t){
   const clock = d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit', hour12:true});
   return day + ', ' + clock;
 }
-let DATA = null;
+let DATA = null, LASTSEEN = 0;
+// Chhoti ghari: page ne aakhri dafa kab taza data liya.
+setInterval(() => {
+  const e = document.getElementById('tick');
+  if (!e || !LASTSEEN) return;
+  const s = Math.round((Date.now() - LASTSEEN) / 1000);
+  e.textContent = s < 60 ? ('taza · ' + s + 's pehle')
+                         : ('taza · ' + Math.round(s/60) + 'm pehle');
+}, 1000);
 function copy(txt, btn){
   const old = btn.textContent;
   navigator.clipboard.writeText(txt).then(()=>{btn.textContent='Copy ho gaya';},
@@ -89,15 +101,32 @@ function copyBatch(bi, btn){
   DATA.batches[bi].parts.forEach(p => p.urls.forEach(u => all.push(u)));
   copy(all.join("\n"), btn);
 }
+// Scraper ki apni halat — taake KHALI page aur TOOTA page mein farq
+// saaf dikhe. 0 link ho to bhi ye line badalti rehti hai, yani page
+// zinda hai.
+function statusLine(s){
+  if (!s || !s.t) return '';
+  const bits = [];
+  if (s.chunk) bits.push('chunk ' + s.chunk);
+  if (s.naye != null) bits.push(s.naye + ' naye sponsored (aaj)');
+  if (s.pass_ != null) bits.push(s.pass_ + ' tasveer pass (aaj)');
+  bits.push('scraper: ' + stamp(s.t));
+  return '<div class="stat">' + esc(bits.join(' \u00b7 ')) + '</div>';
+}
+
 function render(d){
   DATA = d;
+  LASTSEEN = Date.now();
   const total = d.batches.reduce((a,b)=>a+b.n,0);
   let h = '<div class="wrap"><h1>' + esc(d.title) + '</h1>'
     + '<div class="sub"><span class="big">' + total + '</span>naye sponsored &middot; '
     + d.batches.length + ' batch &middot; ' + esc(d.when) + '</div>'
     + '<div class="bar"><button onclick="copyAll(this)">Sab copy karo</button>'
-    + '<button onclick="location.reload()">Nayi karo</button></div>';
-  if (!total) { h += '<div class="empty">Abhi koi naya link nahi.</div>'; }
+    + '<button onclick="location.reload()">Nayi karo</button>'
+    + '<span id="tick" class="tick"></span></div>'
+    + statusLine(d.status);
+  if (!total) { h += '<div class="empty">Abhi koi naya link nahi — '
+    + 'yahan sirf wo business aate hain jin ki tasveer naye din ki hai.</div>'; }
   else d.batches.forEach((b, bi) => {
     h += '<div class="batch"><div class="bhead"><b>' + stamp(b.t) + '</b>'
       + '<em>' + b.n + ' link</em>'
@@ -121,19 +150,47 @@ function render(d){
   document.body.innerHTML = h;
 }
 
-const SALT="XlhcVQ6mDvO2jd90EQTM2A==", IV="0+wQdqT+bJU/XdXt", CT="ZNIxOTVNj1jEtyBSCjGUGjsHg46ONxNQ+Q6mMHkEp+OwOM7LVBZnWmDPCqvGo8SJzfUKBjuDqYnsL42DD91Zauf6O1M3PSHxQ0zoadxmoE9zrzmG7cTVdi4a6rK5Zt6KCSlV+OTwoA5T7xhktqMJ", REFRESH=60;
+const SALT="SIwOwE+aAUwL+tlBrzFwlw==", IV="EQCXJWWLAe7EtrlZ", CT="+81TY9rZ5aYXycuj1rzMbE07S8M/kNNWuuthfeO04cwi9hKYmpMnfVLJ/hYa6BOy80Qgep80Br1rShBwt7sqOT6PVdTW5bo078kLi2aE+wCSMMPLrL86//8oG+mcatxMqc6GfGLcLqDHvj50aJPhT2gGnv9NW1OFJxPG";
+const POLL=15, DURL="https://raw.githubusercontent.com/usacounties/live-links/main/data.json";
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+let KEY = null, LAST = "";
 
-async function open_(pw){
-  const enc = new TextEncoder();
-  const base = await crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2",
-                                             false, ["deriveKey"]);
-  const key = await crypto.subtle.deriveKey(
+// Key EK DAFA banti hai. SALT ab sabit hai, is liye har 15 second
+// 200,000 chakkar wali PBKDF2 dobara chalane ki zaroorat nahi.
+async function mkkey(pw){
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw),
+                                             "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
     {name:"PBKDF2", salt:b64(SALT), iterations:200000, hash:"SHA-256"},
     base, {name:"AES-GCM", length:256}, false, ["decrypt"]);
-  const out = await crypto.subtle.decrypt({name:"AES-GCM", iv:b64(IV)},
-                                          key, b64(CT));
+}
+
+async function dec(iv, ct){
+  const out = await crypto.subtle.decrypt({name:"AES-GCM", iv:b64(iv)},
+                                          KEY, b64(ct));
   return JSON.parse(new TextDecoder().decode(out));
+}
+
+// Har POLL second: data.json seedha raw.githubusercontent se.
+// ?t= is liye ke raw par 5 minute ka cache hota hai — naye URL par
+// wo cache nahi lagta.
+async function tick(){
+  try{
+    const r = await fetch(DURL + "?t=" + Date.now(), {cache:"no-store"});
+    if (r.ok) {
+      const j = await r.json();
+      const sig = (j.iv||"") + (j.ct||"").slice(0,32);
+      if (sig && sig !== LAST) { LAST = sig; render(await dec(j.iv, j.ct)); }
+    }
+  }catch(e){}
+  setTimeout(tick, POLL*1000);
+}
+
+async function start_(pw){
+  KEY = await mkkey(pw);
+  LAST = IV + CT.slice(0,32);
+  render(await dec(IV, CT));          // seed — foran kuch dikhe
+  setTimeout(tick, 1500);             // phir taza data
 }
 
 async function go(){
@@ -141,11 +198,8 @@ async function go(){
   const err = document.getElementById("err");
   err.textContent = "khol raha hai...";
   try {
-    const d = await open_(pw);
+    await start_(pw);
     try { sessionStorage.setItem("pw", pw); } catch(e) {}
-    render(d);
-    // page khud nayi ho jati hai; password yaad rehta hai
-    setTimeout(() => location.reload(), REFRESH * 1000);
   } catch(e) {
     err.textContent = "password ghalat hai";
   }
@@ -154,16 +208,12 @@ async function go(){
 document.getElementById("pw").addEventListener("keydown",
   e => { if (e.key === "Enter") go(); });
 
-// refresh ke baad dobara password na poochho
+// dobara kholne par password na poochho
 (async () => {
   let pw = null;
   try { pw = sessionStorage.getItem("pw"); } catch(e) {}
   if (!pw) return;
-  try {
-    render(await open_(pw));
-    setTimeout(() => location.reload(), REFRESH * 1000);
-  } catch(e) {
-    try { sessionStorage.removeItem("pw"); } catch(x) {}
-  }
+  try { await start_(pw); }
+  catch(e) { try { sessionStorage.removeItem("pw"); } catch(x) {} }
 })();
 </script></body></html>
