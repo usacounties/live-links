@@ -109,7 +109,8 @@ function statusLine(s){
   const bits = [];
   if (s.chunk) bits.push('chunk ' + s.chunk);
   if (s.naye != null) bits.push(s.naye + ' naye sponsored (aaj)');
-  if (s.pass_ != null) bits.push(s.pass_ + ' tasveer pass (aaj)');
+  if (s.pass_ != null && DATA && DATA.src === 'photos')
+    bits.push(s.pass_ + ' tasveer pass (aaj)');
   bits.push('scraper: ' + stamp(s.t));
   return '<div class="stat">' + esc(bits.join(' \u00b7 ')) + '</div>';
 }
@@ -125,8 +126,11 @@ function render(d){
     + '<button onclick="location.reload()">Nayi karo</button>'
     + '<span id="tick" class="tick"></span></div>'
     + statusLine(d.status);
-  if (!total) { h += '<div class="empty">Abhi koi naya link nahi — '
-    + 'yahan sirf wo business aate hain jin ki tasveer naye din ki hai.</div>'; }
+  if (!total) { h += '<div class="empty">Abhi koi naya link nahi'
+    + (d.src === 'photos'
+        ? ' — yahan sirf wo business aate hain jin ki tasveer naye din ki hai.'
+        : ' — agla batch poora hote hi naye sponsored yahan aa jayenge.')
+    + '</div>'; }
   else d.batches.forEach((b, bi) => {
     h += '<div class="batch"><div class="bhead"><b>' + stamp(b.t) + '</b>'
       + '<em>' + b.n + ' link</em>'
@@ -150,7 +154,7 @@ function render(d){
   document.body.innerHTML = h;
 }
 
-const SALT="SIwOwE+aAUwL+tlBrzFwlw==", IV="xQhBJopRR2rUF2yM", CT="EfaW9zvWL4F/1SflXYynnFueFbAbYJLvoUt1rBO8rDDJtMuqfqMB28AkDvq75AemBSTSTWu1bLE0xfi8fhd8ITJldrkjET2QxVHJ2ZCcFEwzkzCvompVBVtbdzzqBu6jdzxuTMLWEo1DCkuPlXOEBsks+rEnx73GOt76";
+const SALT="SIwOwE+aAUwL+tlBrzFwlw==", IV="e5vuypZl5LD8bS9I", CT="HxGrBCM1kcNaISvwRfkLpEraUWgWZ5CAZrW8/P5/WSpWs1sBAyCo9cTjkk0PralIftd+tkjE0Mz5RNr7Pev3p2Rwa2EKGPBcsTQ0lLDA8p5wBor6+28k3gphTG6BFAzOF+i7oXZecUEDL/4mEj9FFh1nRy7WLGLbfYVgQUkKcFglRZe84qukgj1+Sg==";
 const POLL=15, DURL="https://raw.githubusercontent.com/usacounties/live-links/main/data.json";
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 let KEY = null, LAST = "";
