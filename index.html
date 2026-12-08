@@ -19,7 +19,11 @@ button{font:inherit;font-size:13px;border-radius:8px;
   border:1px solid var(--line);background:var(--ink3);color:var(--fg);
   cursor:pointer;padding:7px 13px}
 button:hover{border-color:var(--fg3)}
-.bar{display:flex;gap:9px;margin-bottom:18px;flex-wrap:wrap}
+.bar{display:flex;gap:9px;margin-bottom:12px;flex-wrap:wrap;align-items:center}
+.tick{font-size:12px;color:var(--fg3)}
+.stat{font-size:13px;color:var(--fg2);background:var(--ink3);
+  border:1px solid var(--line);border-radius:8px;padding:8px 12px;
+  margin-bottom:18px}
 .batch{margin-bottom:26px}
 .bhead{display:flex;gap:10px;align-items:center;margin-bottom:9px}
 .bhead b{font-size:15px;font-weight:600}
@@ -70,7 +74,15 @@ function stamp(t){
   const clock = d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit', hour12:true});
   return day + ', ' + clock;
 }
-let DATA = null;
+let DATA = null, LASTSEEN = 0;
+// Chhoti ghari: page ne aakhri dafa kab taza data liya.
+setInterval(() => {
+  const e = document.getElementById('tick');
+  if (!e || !LASTSEEN) return;
+  const s = Math.round((Date.now() - LASTSEEN) / 1000);
+  e.textContent = s < 60 ? ('taza · ' + s + 's pehle')
+                         : ('taza · ' + Math.round(s/60) + 'm pehle');
+}, 1000);
 function copy(txt, btn){
   const old = btn.textContent;
   navigator.clipboard.writeText(txt).then(()=>{btn.textContent='Copy ho gaya';},
@@ -89,15 +101,36 @@ function copyBatch(bi, btn){
   DATA.batches[bi].parts.forEach(p => p.urls.forEach(u => all.push(u)));
   copy(all.join("\n"), btn);
 }
+// Scraper ki apni halat — taake KHALI page aur TOOTA page mein farq
+// saaf dikhe. 0 link ho to bhi ye line badalti rehti hai, yani page
+// zinda hai.
+function statusLine(s){
+  if (!s || !s.t) return '';
+  const bits = [];
+  if (s.chunk) bits.push('chunk ' + s.chunk);
+  if (s.naye != null) bits.push(s.naye + ' naye sponsored (aaj)');
+  if (s.pass_ != null && DATA && DATA.src === 'photos')
+    bits.push(s.pass_ + ' tasveer pass (aaj)');
+  bits.push('scraper: ' + stamp(s.t));
+  return '<div class="stat">' + esc(bits.join(' \u00b7 ')) + '</div>';
+}
+
 function render(d){
   DATA = d;
+  LASTSEEN = Date.now();
   const total = d.batches.reduce((a,b)=>a+b.n,0);
   let h = '<div class="wrap"><h1>' + esc(d.title) + '</h1>'
     + '<div class="sub"><span class="big">' + total + '</span>naye sponsored &middot; '
     + d.batches.length + ' batch &middot; ' + esc(d.when) + '</div>'
     + '<div class="bar"><button onclick="copyAll(this)">Sab copy karo</button>'
-    + '<button onclick="location.reload()">Nayi karo</button></div>';
-  if (!total) { h += '<div class="empty">Abhi koi naya link nahi.</div>'; }
+    + '<button onclick="location.reload()">Nayi karo</button>'
+    + '<span id="tick" class="tick"></span></div>'
+    + statusLine(d.status);
+  if (!total) { h += '<div class="empty">Abhi koi naya link nahi'
+    + (d.src === 'photos'
+        ? ' — yahan sirf wo business aate hain jin ki tasveer naye din ki hai.'
+        : ' — agla batch poora hote hi naye sponsored yahan aa jayenge.')
+    + '</div>'; }
   else d.batches.forEach((b, bi) => {
     h += '<div class="batch"><div class="bhead"><b>' + stamp(b.t) + '</b>'
       + '<em>' + b.n + ' link</em>'
@@ -112,6 +145,8 @@ function render(d){
     });
     h += '</div>';
   });
+  if (d.cut) h += '<div class="empty">' + d.cut
+    + ' purane link hadd (' + d.max + ') se bahar ho gaye. LIVE_MAX barha do.</div>';
   h += '<div class="foot">Har batch ka ek waqt = jab wo links chadhe &middot; '
     + 'sirf naye sponsored &middot; '
     + 'har batch apne upload ke ' + d.hours + ' ghante baad khud saaf '
@@ -119,19 +154,47 @@ function render(d){
   document.body.innerHTML = h;
 }
 
-const SALT="LJB55eSU29w51tR1224mPw==", IV="G0YYD7AYQKyXC4Cs", CT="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", REFRESH=60;
+const SALT="SIwOwE+aAUwL+tlBrzFwlw==", IV="RpSY9wwQaQebSUSu", CT="2oCChuz7q6sctyd4oOxileT3yZtIBgcSbxsFOt388AuVFAzjDysSf4JsrM11eKW8v1BBBwl1K2P3Qy7XFkQ7LZes6rwrFHoqT2rvFnFV4BgtlzQRgan+rs7SthJ+6hP6EO+nhInPHv7hy4+8XEDrGfnByuMH1xrW3g8gtLo1ZQ17QUO88Zxh8KATag==";
+const POLL=15, DURL="https://raw.githubusercontent.com/usacounties/live-links/main/data.json";
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+let KEY = null, LAST = "";
 
-async function open_(pw){
-  const enc = new TextEncoder();
-  const base = await crypto.subtle.importKey("raw", enc.encode(pw), "PBKDF2",
-                                             false, ["deriveKey"]);
-  const key = await crypto.subtle.deriveKey(
+// Key EK DAFA banti hai. SALT ab sabit hai, is liye har 15 second
+// 200,000 chakkar wali PBKDF2 dobara chalane ki zaroorat nahi.
+async function mkkey(pw){
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw),
+                                             "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
     {name:"PBKDF2", salt:b64(SALT), iterations:200000, hash:"SHA-256"},
     base, {name:"AES-GCM", length:256}, false, ["decrypt"]);
-  const out = await crypto.subtle.decrypt({name:"AES-GCM", iv:b64(IV)},
-                                          key, b64(CT));
+}
+
+async function dec(iv, ct){
+  const out = await crypto.subtle.decrypt({name:"AES-GCM", iv:b64(iv)},
+                                          KEY, b64(ct));
   return JSON.parse(new TextDecoder().decode(out));
+}
+
+// Har POLL second: data.json seedha raw.githubusercontent se.
+// ?t= is liye ke raw par 5 minute ka cache hota hai — naye URL par
+// wo cache nahi lagta.
+async function tick(){
+  try{
+    const r = await fetch(DURL + "?t=" + Date.now(), {cache:"no-store"});
+    if (r.ok) {
+      const j = await r.json();
+      const sig = (j.iv||"") + (j.ct||"").slice(0,32);
+      if (sig && sig !== LAST) { LAST = sig; render(await dec(j.iv, j.ct)); }
+    }
+  }catch(e){}
+  setTimeout(tick, POLL*1000);
+}
+
+async function start_(pw){
+  KEY = await mkkey(pw);
+  LAST = IV + CT.slice(0,32);
+  render(await dec(IV, CT));          // seed — foran kuch dikhe
+  setTimeout(tick, 1500);             // phir taza data
 }
 
 async function go(){
@@ -139,11 +202,8 @@ async function go(){
   const err = document.getElementById("err");
   err.textContent = "khol raha hai...";
   try {
-    const d = await open_(pw);
+    await start_(pw);
     try { sessionStorage.setItem("pw", pw); } catch(e) {}
-    render(d);
-    // page khud nayi ho jati hai; password yaad rehta hai
-    setTimeout(() => location.reload(), REFRESH * 1000);
   } catch(e) {
     err.textContent = "password ghalat hai";
   }
@@ -152,16 +212,12 @@ async function go(){
 document.getElementById("pw").addEventListener("keydown",
   e => { if (e.key === "Enter") go(); });
 
-// refresh ke baad dobara password na poochho
+// dobara kholne par password na poochho
 (async () => {
   let pw = null;
   try { pw = sessionStorage.getItem("pw"); } catch(e) {}
   if (!pw) return;
-  try {
-    render(await open_(pw));
-    setTimeout(() => location.reload(), REFRESH * 1000);
-  } catch(e) {
-    try { sessionStorage.removeItem("pw"); } catch(x) {}
-  }
+  try { await start_(pw); }
+  catch(e) { try { sessionStorage.removeItem("pw"); } catch(x) {} }
 })();
 </script></body></html>
