@@ -161,7 +161,7 @@ function render(d){
   document.body.innerHTML = h;
 }
 
-const SALT="SIwOwE+aAUwL+tlBrzFwlw==", IV="b0NPF7tDGo6mdT/z", CT="F1omwgUhGPSQ/3Tw+YTcLDRD5igU8ppYXEvWt5eolh3Lt/F8V6tzZbbIQ2VGAqCugvctzVBTTqpFDRSyBWOUrD2Nt1cjpGzOoJr3+1oeWA8/jFLYdJDigDRkTHSsGW7MHSIvb4soWKB1jW7ipZRSrxaTMC2i2Sc7zq/bL0cd8ysFuXy1hH2Zxgx0nltBkHrSj1D1NqDAwN8v";
+const SALT="SIwOwE+aAUwL+tlBrzFwlw==", IV="jvtYWoI47KGug80R", CT="qnGGHn+UWjEKpKD7zvHHa6ATQum6wrNlOAsQF2xLg5y7quQfx/NfHiRo4WUmamvY2lym/r2dASLNRWKpqA00Ule/r7YErJ7bGYNs4LP3Xnu57+RX+cJXkJUcX3dpFdeK/ZtgF3orOtOHLciKYH3uLr6/3A2ZY8a9ZVLVxBtIHX3Zktib8UnuiXdwomsS0nqiLFlmUeyzX7nD";
 const POLL=15, DURL="https://raw.githubusercontent.com/usacounties/live-links/main/data.json";
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 let KEY = null, LAST = "";
